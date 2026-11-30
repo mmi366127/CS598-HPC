@@ -117,9 +117,10 @@ static void gs_color(const pcg_prob *P, const double *b, double *x, int color)
 
 /* ---------- coarsest level ---------- */
 
-static void coarse_factor(mg_t *M)
+/* Dense Cholesky factor (row-major, lower triangle) of the matrix of P, N = n^3.  In the
+ * singular case (1/h^2) 1 1^T / N is added, which makes it SPD and the solution zero-mean. */
+double *mg_dense_factor(const pcg_prob *P)
 {
-    const pcg_prob *P = &M->L[M->nlev - 1].P;
     int n = P->n;
     size_t N = (size_t)n * n * n;
     double *A = calloc(N * N, sizeof(double)), *e = calloc(N, sizeof(double)), *col = malloc(N * sizeof(double));
@@ -131,7 +132,7 @@ static void coarse_factor(mg_t *M)
     }
     if (P->singular)
         for (size_t r = 0; r < N * N; r++) A[r] += 1.0 / (P->h * P->h) / (double)N;
-    for (size_t j = 0; j < N; j++) {          /* in-place Cholesky, lower triangle */
+    for (size_t j = 0; j < N; j++) {
         double d = A[j * N + j];
         for (size_t k = 0; k < j; k++) d -= A[j * N + k] * A[j * N + k];
         d = sqrt(d);
@@ -142,15 +143,12 @@ static void coarse_factor(mg_t *M)
             A[i * N + j] = s / d;
         }
     }
-    M->chol = A;
     free(e); free(col);
+    return A;
 }
 
-static void coarse_solve(const mg_t *M, const double *b, double *x)
+void mg_dense_solve(const double *A, size_t N, const double *b, double *x)
 {
-    size_t N = (size_t)M->L[M->nlev - 1].P.n;
-    N = N * N * N;
-    const double *A = M->chol;
     for (size_t i = 0; i < N; i++) {
         double s = b[i];
         for (size_t k = 0; k < i; k++) s -= A[i * N + k] * x[k];
@@ -161,6 +159,12 @@ static void coarse_solve(const mg_t *M, const double *b, double *x)
         for (size_t k = i + 1; k < N; k++) s -= A[k * N + i] * x[k];
         x[i] = s / A[i * N + i];
     }
+}
+
+static void coarse_solve(const mg_t *M, const double *b, double *x)
+{
+    size_t n = (size_t)M->L[M->nlev - 1].P.n;
+    mg_dense_solve(M->chol, n * n * n, b, x);
 }
 
 /* ---------- cycle ---------- */
@@ -218,7 +222,7 @@ mg_t *mg_setup(const pcg_prob *P)
         if (l > 0) { Lv->x = malloc(N * sizeof(double)); Lv->b = malloc(N * sizeof(double)); Lv->d = malloc(N * sizeof(double)); }
         if (l < nlev - 1) build_weights(Lv);
     }
-    coarse_factor(M);
+    M->chol = mg_dense_factor(&M->L[nlev - 1].P);
     return M;
 }
 

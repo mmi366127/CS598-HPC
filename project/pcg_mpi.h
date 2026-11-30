@@ -35,6 +35,9 @@ typedef struct {                /* seconds on this rank, accumulated over one so
 /* Choose a px x py x pz factorization of nranks minimizing the halo surface. */
 void pcg_choose_grid(int n, int nranks, int dims[3]);
 
+/* one halo exchange of a padded array (one-cell ghost layer) incl. the physical-boundary ghosts */
+void pcg_dist_halo(const pcg_dist *D, double *p);
+
 /* dims[0]*dims[1]*dims[2] must equal num_ranks(). */
 void pcg_dist_init(pcg_dist *D, const pcg_prob *P, const int dims[3]);
 void pcg_dist_free(pcg_dist *D);

@@ -4,6 +4,7 @@
 #include <math.h>
 #include "msg.h"
 #include "pcg_mpi.h"
+#include "mg_mpi.h"
 
 /* ---------- decomposition ---------- */
 
@@ -53,8 +54,12 @@ void pcg_dist_init(pcg_dist *D, const pcg_prob *P, const int dims[3])
     }
 }
 
+static mgd_t *mg_cache;
+static const pcg_dist *mg_cache_D;
+
 void pcg_dist_free(pcg_dist *D)
 {
+    if (mg_cache_D == D) { mgd_free(mg_cache); mg_cache = NULL; mg_cache_D = NULL; }
     for (int f = 0; f < 6; f++) { free(D->sbuf[f]); free(D->rbuf[f]); }
 }
 
@@ -147,6 +152,8 @@ static void halo_finish(const pcg_dist *D, double *p)
 
 static void halo(const pcg_dist *D, double *p) { halo_start(D, p); halo_finish(D, p); }
 
+void pcg_dist_halo(const pcg_dist *D, double *p) { halo(D, p); }
+
 /* q = A p on cells [i0,i1) x [j0,j1) x [k0,k1) (p padded, needed ghosts filled);
  * returns the local p.q over that range */
 static double stencil_range(const pcg_dist *D, const double *p, double *q,
@@ -183,8 +190,11 @@ static inline double dloc(const pcg_dist *D, int i, int j, int k)
                - D->P.g[2] * ((D->lo[2] && k == 0) + (D->hi[2] && k == D->nl[2] - 1));
 }
 
+static mgd_t *cur_mg;          /* hierarchy used by PC_MG, set by pcg_dist_solve */
+
 static void precond(const pcg_dist *D, pc_t pc, const double *r, double *z)
 {
+    if (pc == PC_MG) { mgd_apply(cur_mg, r, z); return; }
     int n0 = D->nl[0], n1 = D->nl[1], n2 = D->nl[2];
     double c = 1.0 / (D->P.h * D->P.h);
     size_t s0 = (size_t)n1 * n2, s1 = n2;
@@ -475,6 +485,16 @@ int pcg_dist_fused = 0;
 pcg_info pcg_dist_solve(const pcg_dist *D, const double *f, double *u, pc_t pc,
                         double rtol, int maxit, double *hist, pcg_times *tm)
 {
+    if (pc == PC_MG) {
+        if (mg_cache_D != D) {                        /* hierarchy and coarse factor built once per D */
+            mgd_free(mg_cache);
+            mg_cache = mgd_setup(D);
+            mg_cache_D = D;
+            if (!mg_cache) exit(1);                   /* every rank reaches the same verdict */
+            if (getenv("MG_VERBOSE")) mgd_print(mg_cache);
+        }
+        cur_mg = mg_cache;
+    }
     return pcg_dist_fused ? solve_fused(D, f, u, pc, rtol, maxit, hist, tm)
                           : solve_ref(D, f, u, pc, rtol, maxit, hist, tm);
 }

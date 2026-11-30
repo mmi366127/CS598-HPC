@@ -17,6 +17,7 @@
  * Environment overrides: MG_NC (coarsest n, default 4), MG_NU1, MG_NU2 (sweeps, default 1),
  * MG_GAMMA (1 = V cycle, 2 = W cycle, default 1). */
 
+#include <stddef.h>
 #include "pcg.h"
 
 typedef struct mg_t mg_t;
@@ -26,5 +27,10 @@ void  mg_free(mg_t *M);
 void  mg_apply(mg_t *M, const double *r, double *z);   /* z = M^{-1} r */
 int   mg_levels(const mg_t *M);
 void  mg_print(const mg_t *M);
+
+/* dense Cholesky of the whole matrix of P (n^3 x n^3, row-major lower triangle) and its solve;
+ * shared with the distributed hierarchy for the replicated coarsest level */
+double *mg_dense_factor(const pcg_prob *P);
+void    mg_dense_solve(const double *A, size_t N, const double *b, double *x);
 
 #endif

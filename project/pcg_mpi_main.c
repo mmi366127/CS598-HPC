@@ -1,5 +1,5 @@
 /* Distributed PCG driver.
- * usage: pcg_mpi [n=64] [pc=none|jacobi|ssor] [rtol=1e-10] [maxit=10000]
+ * usage: pcg_mpi [n=64] [pc=none|jacobi|ssor|mg] [rtol=1e-10] [maxit=10000]
  *                [case=sin|face|cos|sincos|neumann] [grid=auto|PXxPYxPZ] [reps=1]
  * Runs the solve `reps` times and reports the fastest.  rtol=0 runs exactly maxit
  * iterations (for timing per iteration).  Prints one line from rank 0; times are the
@@ -39,8 +39,8 @@ int main(int argc, char **argv)
     int reps = argc > 7 ? atoi(argv[7]) : 1;
     const char *csv = argc > 8 ? argv[8] : NULL;
     int cs = case_parse(cname), rank = msg_rank(), P = num_ranks();
-    pc_t pc = !strcmp(pcs, "none") ? PC_NONE : !strcmp(pcs, "jacobi") ? PC_JACOBI : PC_SSOR;
-    if (!strcmp(pcs, "mg")) { if (!rank) fprintf(stderr, "pc=mg is serial-only for now\n"); msg_finalize(); return 1; }
+    pc_t pc = !strcmp(pcs, "none") ? PC_NONE : !strcmp(pcs, "jacobi") ? PC_JACOBI :
+              !strcmp(pcs, "mg") ? PC_MG : PC_SSOR;
 
     int dims[3];
     if (!strcmp(gs, "auto")) pcg_choose_grid(n, P, dims);
