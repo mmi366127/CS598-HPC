@@ -17,9 +17,12 @@ typedef struct {
     int    n;
     double h;
     double g[3];
+    int    singular;   /* 1: pure Neumann (constant null space): the mean of f is removed
+                        * (f must be consistent, i.e. have zero mean) and the returned
+                        * solution has zero mean */
 } pcg_prob;
 
-typedef enum { PC_NONE = 0, PC_JACOBI, PC_SSOR } pc_t;
+typedef enum { PC_NONE = 0, PC_JACOBI, PC_SSOR, PC_MG } pc_t;
 
 typedef struct {
     int    iters;      /* iterations performed */

@@ -9,7 +9,10 @@
  * cos   : as face, but u(L,y,z) = cos(pi y/L) cos(pi z/L).  Exact
  *         u = sinh(kx)/sinh(kL) cos(pi y/L) cos(pi z/L), k = sqrt(2) pi / L.
  * sincos: u(0,y,z) = sin(pi y/L) sin(pi z/L), u(L,y,z) = cos(pi y/L) cos(pi z/L).
- *         No closed form. */
+ *         No closed form.
+ * neumann: -Laplace(T) = 3 pi cos(pi x) cos(pi y) cos(pi z), homogeneous Neumann on all six
+ *         faces (Notus test case, alpha = 0).  Singular (constant null space); the exact
+ *         zero-mean solution is T = cos(pi x) cos(pi y) cos(pi z) / pi. */
 #include <math.h>
 #include <string.h>
 #include "pcg.h"
@@ -17,18 +20,19 @@
 #define CASE_L  1.0
 #define CASE_PI 3.14159265358979323846
 
-enum { CASE_SIN = 0, CASE_FACE, CASE_COS, CASE_SINCOS };
+enum { CASE_SIN = 0, CASE_FACE, CASE_COS, CASE_SINCOS, CASE_NEUMANN };
 
 static inline int case_parse(const char *s)
 {
     return !strcmp(s, "face") ? CASE_FACE : !strcmp(s, "cos") ? CASE_COS :
-           !strcmp(s, "sincos") ? CASE_SINCOS : CASE_SIN;
+           !strcmp(s, "sincos") ? CASE_SINCOS : !strcmp(s, "neumann") ? CASE_NEUMANN : CASE_SIN;
 }
 
 static inline pcg_prob case_problem(int cs, int n)
 {
-    pcg_prob P = { n, 0.0, {0, 0, 0} };
+    pcg_prob P = { n, 0.0, {0, 0, 0}, 0 };
     if (cs == CASE_SIN) P.h = CASE_L / (n + 1);
+    else if (cs == CASE_NEUMANN) { P.h = CASE_L / n; P.g[0] = P.g[1] = P.g[2] = 1; P.singular = 1; }
     else { P.h = CASE_L / n; P.g[0] = -1; P.g[1] = P.g[2] = 1; }
     return P;
 }
@@ -44,6 +48,8 @@ static inline double case_rhs(int cs, const pcg_prob *P, int i, int j, int k)
 {
     double L = CASE_L, PI = CASE_PI, h = P->h;
     double y = case_x(cs, P, j), z = case_x(cs, P, k);
+    if (cs == CASE_NEUMANN)
+        return 3.0 * PI * cos(PI * case_x(cs, P, i) / L) * cos(PI * y / L) * cos(PI * z / L);
     if (cs == CASE_SIN)
         return sin(PI * case_x(cs, P, i) / L) * sin(PI * y / L) * sin(PI * z / L);
     double b0 = cs == CASE_SINCOS ? sin(PI * y / L) * sin(PI * z / L) : 0.0;  /* u at x = 0 */
@@ -59,6 +65,7 @@ static inline double case_exact(int cs, const pcg_prob *P, int i, int j, int k)
     switch (cs) {
     case CASE_SIN:  return case_rhs(cs, P, i, j, k) / (3.0 * PI * PI / (L * L));
     case CASE_FACE: return x / L;
+    case CASE_NEUMANN: return cos(PI * x / L) * cos(PI * y / L) * cos(PI * z / L) / PI;
     case CASE_COS:  return sinh(kk * x) / sinh(kk * L) * cos(PI * y / L) * cos(PI * z / L);
     default:        return NAN;
     }

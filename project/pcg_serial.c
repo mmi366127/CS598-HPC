@@ -1,5 +1,5 @@
 /* Serial PCG baseline for the 3D Poisson problem (cases in cases.h).
- * usage: pcg_serial [n=64] [pc=none|jacobi|ssor] [rtol=1e-10] [maxit=10000] [case=sin|face|cos|sincos]
+ * usage: pcg_serial [n=64] [pc=none|jacobi|ssor|mg] [rtol=1e-10] [maxit=10000] [case=sin|face|cos|sincos|neumann]
  * Writes convergence.csv (iter, residual) and, for the non-sin cases, slice.csv
  * (u on the plane z = L/4, rows = x, columns = y). */
 #include <stdio.h>
@@ -19,7 +19,8 @@ int main(int argc, char **argv)
     int maxit = argc > 4 ? atoi(argv[4]) : 10000;
     const char *cname = argc > 5 ? argv[5] : "sin";
     int cs = case_parse(cname);
-    pc_t pc = !strcmp(pcs, "none") ? PC_NONE : !strcmp(pcs, "jacobi") ? PC_JACOBI : PC_SSOR;
+    pc_t pc = !strcmp(pcs, "none") ? PC_NONE : !strcmp(pcs, "jacobi") ? PC_JACOBI :
+              !strcmp(pcs, "mg") ? PC_MG : PC_SSOR;
 
     pcg_prob P = case_problem(cs, n);
     size_t N = (size_t)n * n * n;

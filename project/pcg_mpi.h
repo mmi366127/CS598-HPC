@@ -28,6 +28,8 @@ typedef struct {
 
 typedef struct {                /* seconds on this rank, accumulated over one solve */
     double total, halo, apply, vec, prec, reduce;
+    double wait;                /* time in the barrier before the halo (only if pcg_dist_sync) */
+    double h_pack, h_wait, h_unpack, h_phys;   /* halo split: pack+send, msgwait, unpack, physical ghosts */
 } pcg_times;
 
 /* Choose a px x py x pz factorization of nranks minimizing the halo surface. */
@@ -36,6 +38,12 @@ void pcg_choose_grid(int n, int nranks, int dims[3]);
 /* dims[0]*dims[1]*dims[2] must equal num_ranks(). */
 void pcg_dist_init(pcg_dist *D, const pcg_prob *P, const int dims[3]);
 void pcg_dist_free(pcg_dist *D);
+
+/* 1: fused sweeps with boundary-first halo overlap; 0 (default): plain unfused iteration */
+extern int pcg_dist_fused;
+/* 1: barrier before each halo exchange, timed separately in `wait`, so t_halo excludes
+ * waiting for slower ranks (adds a barrier per iteration; for diagnosis only) */
+extern int pcg_dist_sync;
 
 /* f, u: local compact vectors (D->N entries).  u holds the initial guess on entry.
  * Stops when ||r|| <= rtol ||r0|| or after maxit iterations (rtol = 0 forces maxit).

@@ -1,6 +1,6 @@
 /* Distributed PCG driver.
  * usage: pcg_mpi [n=64] [pc=none|jacobi|ssor] [rtol=1e-10] [maxit=10000]
- *                [case=sin|face|cos|sincos] [grid=auto|PXxPYxPZ] [reps=1]
+ *                [case=sin|face|cos|sincos|neumann] [grid=auto|PXxPYxPZ] [reps=1]
  * Runs the solve `reps` times and reports the fastest.  rtol=0 runs exactly maxit
  * iterations (for timing per iteration).  Prints one line from rank 0; times are the
  * maximum over ranks.  Add "csv=FILE" as 8th argument to dump ||r_k||. */
@@ -40,6 +40,7 @@ int main(int argc, char **argv)
     const char *csv = argc > 8 ? argv[8] : NULL;
     int cs = case_parse(cname), rank = msg_rank(), P = num_ranks();
     pc_t pc = !strcmp(pcs, "none") ? PC_NONE : !strcmp(pcs, "jacobi") ? PC_JACOBI : PC_SSOR;
+    if (!strcmp(pcs, "mg")) { if (!rank) fprintf(stderr, "pc=mg is serial-only for now\n"); msg_finalize(); return 1; }
 
     int dims[3];
     if (!strcmp(gs, "auto")) pcg_choose_grid(n, P, dims);
@@ -49,6 +50,8 @@ int main(int argc, char **argv)
         msg_finalize(); return 1;
     }
 
+    if (getenv("PCG_FUSED")) pcg_dist_fused = 1;
+    if (getenv("PCG_SYNC")) pcg_dist_sync = 1;
     pcg_prob prob = case_problem(cs, n);
     pcg_dist D;
     pcg_dist_init(&D, &prob, dims);
@@ -61,14 +64,20 @@ int main(int argc, char **argv)
                     case_rhs(cs, &prob, D.off[0] + i, D.off[1] + j, D.off[2] + k);
 
     pcg_info info = {0}, best_info = {0};
-    double best[6] = {1e300}, tt[6];
+    double best[11] = {1e300}, tt[11], *rep_t = calloc(reps > 0 ? reps : 1, sizeof(double));
+    if (getenv("PCG_WARMUP")) {                       /* untimed warm-up solve */
+        memset(u, 0, D.N * sizeof(double));
+        msg_barrier();
+        pcg_dist_solve(&D, f, u, pc, 0.0, atoi(getenv("PCG_WARMUP")), hist, NULL);
+    }
     for (int rep = 0; rep < reps; rep++) {
         memset(u, 0, D.N * sizeof(double));
         pcg_times tm;
         msg_barrier();
         info = pcg_dist_solve(&D, f, u, pc, rtol, maxit, hist, &tm);
-        tt[0] = tm.total; tt[1] = tm.halo; tt[2] = tm.apply; tt[3] = tm.vec; tt[4] = tm.prec; tt[5] = tm.reduce;
-        gmax(tt, 6);
+        tt[0] = tm.total; tt[1] = tm.halo; tt[2] = tm.apply; tt[3] = tm.vec; tt[4] = tm.prec; tt[5] = tm.reduce; tt[6] = tm.wait; tt[7] = tm.h_pack; tt[8] = tm.h_wait; tt[9] = tm.h_unpack; tt[10] = tm.h_phys;
+        gmax(tt, 11);
+        rep_t[rep] = tt[0];
         if (tt[0] < best[0]) { memcpy(best, tt, sizeof best); best_info = info; }
     }
     info = best_info;
@@ -90,10 +99,13 @@ int main(int argc, char **argv)
     if (rank == 0) {
         printf("n=%d P=%d grid=%dx%dx%d case=%s pc=%s iters=%d converged=%d relres=%.3e max_err=%.3e "
                "sum=%.10e norm2=%.10e time=%.4e t_iter=%.4e t_halo=%.4e t_apply=%.4e t_vec=%.4e "
-               "t_prec=%.4e t_reduce=%.4e\n",
+               "t_prec=%.4e t_reduce=%.4e t_wait=%.4e h_pack=%.4e h_msgwait=%.4e h_unpack=%.4e h_phys=%.4e fused=%d\n",
                n, P, dims[0], dims[1], dims[2], cname, pcs, info.iters, info.converged,
                info.res / info.res0, has_exact ? err : NAN, sg[0], sqrt(sg[1]),
-               best[0], best[0] / (info.iters ? info.iters : 1), best[1], best[2], best[3], best[4], best[5]);
+               best[0], best[0] / (info.iters ? info.iters : 1), best[1], best[2], best[3], best[4], best[5], best[6], best[7], best[8], best[9], best[10], pcg_dist_fused);
+        printf("   t_reps:");
+        for (int r = 0; r < reps; r++) printf(" %.4e", rep_t[r]);
+        printf("\n");
         if (csv) {
             FILE *fp = fopen(csv, "w");
             fprintf(fp, "iter,residual\n");
