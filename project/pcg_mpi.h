@@ -48,6 +48,9 @@ extern int pcg_dist_fused;
  * waiting for slower ranks (adds a barrier per iteration; for diagnosis only) */
 extern int pcg_dist_sync;
 
+/* per-level multigrid timers of the last pcg_dist_solve with PC_MG (collective; rank 0 prints) */
+void pcg_dist_mg_report(const pcg_dist *D);
+
 /* f, u: local compact vectors (D->N entries).  u holds the initial guess on entry.
  * Stops when ||r|| <= rtol ||r0|| or after maxit iterations (rtol = 0 forces maxit).
  * hist (optional) receives ||r_k||, k = 0..iters. */

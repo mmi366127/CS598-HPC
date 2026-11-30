@@ -113,6 +113,7 @@ int main(int argc, char **argv)
             fclose(fp);
         }
     }
+    if (pc == PC_MG) pcg_dist_mg_report(&D);     /* last repetition */
     pcg_dist_free(&D);
     free(f); free(u); free(hist);
     msg_finalize();

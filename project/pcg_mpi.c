@@ -494,7 +494,10 @@ pcg_info pcg_dist_solve(const pcg_dist *D, const double *f, double *u, pc_t pc,
             if (getenv("MG_VERBOSE")) mgd_print(mg_cache);
         }
         cur_mg = mg_cache;
+        mgd_reset_times(cur_mg);
     }
     return pcg_dist_fused ? solve_fused(D, f, u, pc, rtol, maxit, hist, tm)
                           : solve_ref(D, f, u, pc, rtol, maxit, hist, tm);
 }
+
+void pcg_dist_mg_report(const pcg_dist *D) { if (mg_cache_D == D && mg_cache) mgd_report(mg_cache); }

@@ -23,5 +23,7 @@ mgd_t *mgd_setup(const pcg_dist *D);     /* NULL (message on rank 0) if n cannot
 void   mgd_free(mgd_t *M);
 void   mgd_apply(mgd_t *M, const double *r, double *z);   /* compact local vectors */
 void   mgd_print(const mgd_t *M);        /* rank 0 only */
+void   mgd_reset_times(mgd_t *M);
+void   mgd_report(const mgd_t *M);       /* collective; prints `mglevel` lines on rank 0 */
 
 #endif
